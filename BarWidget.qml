@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 import "MediaModel.js" as MediaModel
 
 BarWidget {
@@ -34,10 +35,8 @@ BarWidget {
       return root.bar.shell.serviceFor("custom.media")
     if (root.legacyUserPluginId && root.bar.shell.serviceFor(root.legacyUserPluginId))
       return root.bar.shell.serviceFor(root.legacyUserPluginId)
-    if (root.bar.shell.serviceFor("omarchy.media"))
-      return root.bar.shell.serviceFor("omarchy.media")
-    if (root.bar.shell.firstPartyServiceFor("omarchy.media"))
-      return root.bar.shell.firstPartyServiceFor("omarchy.media")
+    // Plugins may only look up their own service (PluginShellApi). Lookups of
+    // other plugins' services are blocked, so none are tried here.
     return null
   }
 
@@ -163,13 +162,17 @@ BarWidget {
   }
 
   property string verifiedArtUrl: ""
+  // When the service is running it has already fetched and verified the cover
+  // (Service.qml artUrl, a file:// cache path with a "?t=" cache-buster). Do not
+  // re-sanitize that URL here: the local-path check rejects the query string and
+  // would blank the cover, so use it as-is and only fetch when there is no service.
   readonly property string rawCandidateArtUrl: {
-    if (mediaService && mediaService.artUrl) return MediaModel.sanitizeArtUrl(mediaService.artUrl)
+    if (mediaService) return ""
     if (!activePlayer) return ""
     return MediaModel.extractArtUrl(activePlayer)
   }
 
-  readonly property string artUrl: verifiedArtUrl
+  readonly property string artUrl: (mediaService && mediaService.artUrl) ? mediaService.artUrl : verifiedArtUrl
   readonly property string artworkCachePath: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/omarchy/music-flow/artwork.cache"
 
   onRawCandidateArtUrlChanged: {
@@ -286,7 +289,7 @@ BarWidget {
       : (root.showText ? (flowRow.implicitWidth + Style.space(16)) : Style.space(110))
     radius: height / 2
     clip: true
-    color: clickArea.containsMouse ? Util.alpha(root.bar ? root.bar.barForeground : Color.foreground, 0.05) : "transparent"
+    color: clickArea.containsMouse ? Util.alpha(root.bar ? root.bar.barForeground : Commons.Color.foreground, 0.05) : "transparent"
     borderSpec: Border.none()
 
     Behavior on width {
@@ -348,7 +351,7 @@ BarWidget {
           var amp = height * (0.06 + energy * (0.22 + intensity * 0.15))
 
           ctx.lineWidth = 1.2 + bassPulse * 0.8
-          ctx.strokeStyle = energy > 0.4 ? Color.accent : Util.alpha(Color.accent, 0.4)
+          ctx.strokeStyle = energy > 0.4 ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.4)
           ctx.beginPath()
           for (var x = 0; x <= width; x += 3) {
             var k = (x / width) * Math.PI * 4
@@ -360,7 +363,7 @@ BarWidget {
 
           if (energy > 0.25) {
             ctx.lineWidth = 0.9
-            ctx.strokeStyle = root.bar ? root.bar.barForeground : Color.foreground
+            ctx.strokeStyle = root.bar ? root.bar.barForeground : Commons.Color.foreground
             ctx.beginPath()
             for (var x2 = 0; x2 <= width; x2 += 3) {
               var k2 = (x2 / width) * Math.PI * 3
@@ -375,7 +378,7 @@ BarWidget {
           var numBars = root.showText ? 16 : 22
           var barW = (width / numBars) * 0.45
           var gap = (width / numBars) * 0.55
-          ctx.fillStyle = energy > 0.4 ? Color.accent : Util.alpha(Color.accent, 0.4)
+          ctx.fillStyle = energy > 0.4 ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.4)
           for (var b = 0; b < numBars; b++) {
             var barFreq = Math.abs(Math.sin(phase * 2.0 + b * 0.75) * Math.cos(phase * 1.2 + b * 0.35))
             var bh = (barFreq * (height * (0.15 + energy * (0.3 + intensity * 0.35))) + 2)
@@ -387,7 +390,7 @@ BarWidget {
           // 3. PULSING WAVE MATRIX BEADS
           var numDots = root.showText ? 14 : 18
           var step = width / (numDots + 1)
-          ctx.fillStyle = energy > 0.4 ? Color.accent : Util.alpha(Color.accent, 0.4)
+          ctx.fillStyle = energy > 0.4 ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.4)
           for (var d = 1; d <= numDots; d++) {
             var dx = d * step
             var dotOsc = Math.sin(phase * 2.0 + d * 0.6)
@@ -404,7 +407,7 @@ BarWidget {
             var speed = 20 + energy * 20 + bassPulse * 10
             var px = ((pIdx * 28 + (phase / (Math.PI * 2)) * width * (0.6 + energy * 0.6)) % width)
             var py = midY + Math.sin(px * 0.08 + phase + pIdx) * (height * (0.08 + energy * (0.2 + intensity * 0.15)))
-            ctx.fillStyle = (pIdx % 2 === 0) ? (energy > 0.4 ? Color.accent : Util.alpha(Color.accent, 0.4)) : (root.bar ? root.bar.barForeground : Color.foreground)
+            ctx.fillStyle = (pIdx % 2 === 0) ? (energy > 0.4 ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.4)) : (root.bar ? root.bar.barForeground : Commons.Color.foreground)
             ctx.beginPath()
             ctx.arc(px, py, 1.4 + energy * 0.8 + bassPulse * 0.6, 0, Math.PI * 2)
             ctx.fill()
@@ -413,7 +416,7 @@ BarWidget {
           // 5. RHYTHMIC BREATHING AUDIO HEARTBEAT
           var pulseScale = 0.25 + energy * (0.35 + intensity * 0.4)
           var grad = ctx.createRadialGradient(width / 2, midY, 2, width / 2, midY, (width / 2) * pulseScale)
-          grad.addColorStop(0, energy > 0.4 ? Color.accent : Util.alpha(Color.accent, 0.3))
+          grad.addColorStop(0, energy > 0.4 ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.3))
           grad.addColorStop(1, "transparent")
           ctx.fillStyle = grad
           ctx.fillRect(0, 0, width, height)
@@ -430,7 +433,7 @@ BarWidget {
         anchors.centerIn: parent
         text: "󰝚"
         textFormat: Text.PlainText
-        color: root.isPlaying ? Color.accent : (clickArea.containsMouse ? Color.accent : (root.bar ? root.bar.barForeground : Color.foreground))
+        color: root.isPlaying ? Commons.Color.accent : (clickArea.containsMouse ? Commons.Color.accent : (root.bar ? root.bar.barForeground : Commons.Color.foreground))
         font.family: root.bar ? root.bar.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         font.bold: true
@@ -447,7 +450,7 @@ BarWidget {
         anchors.centerIn: parent
         text: root.hasMedia ? root.sourceIcon(root.activePlayer) : "󰝚"
         textFormat: Text.PlainText
-        color: root.isPlaying ? Color.accent : (root.hasMedia ? (root.bar ? root.bar.barForeground : Color.foreground) : Qt.darker(root.bar ? root.bar.barForeground : Color.foreground, 1.4))
+        color: root.isPlaying ? Commons.Color.accent : (root.hasMedia ? (root.bar ? root.bar.barForeground : Commons.Color.foreground) : Qt.darker(root.bar ? root.bar.barForeground : Commons.Color.foreground, 1.4))
         font.family: root.bar ? root.bar.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         font.bold: true
@@ -468,7 +471,7 @@ BarWidget {
         anchors.verticalCenter: parent.verticalCenter
         text: root.hasMedia ? root.sourceIcon(root.activePlayer) : "󰝚"
         textFormat: Text.PlainText
-        color: root.isPlaying ? Color.accent : (root.hasMedia ? (root.bar ? root.bar.barForeground : Color.foreground) : Qt.darker(root.bar ? root.bar.barForeground : Color.foreground, 1.4))
+        color: root.isPlaying ? Commons.Color.accent : (root.hasMedia ? (root.bar ? root.bar.barForeground : Commons.Color.foreground) : Qt.darker(root.bar ? root.bar.barForeground : Commons.Color.foreground, 1.4))
         font.family: root.bar ? root.bar.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         font.bold: true
@@ -493,7 +496,7 @@ BarWidget {
           visible: !root.hasMedia
           text: "Music"
           textFormat: Text.PlainText
-          color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.4)
+          color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.4)
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -512,7 +515,7 @@ BarWidget {
             id: titleText
             text: root.title
             textFormat: Text.PlainText
-            color: root.bar ? root.bar.barForeground : Color.foreground
+            color: root.bar ? root.bar.barForeground : Commons.Color.foreground
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
             font.bold: true
@@ -524,7 +527,7 @@ BarWidget {
             visible: root.artist !== ""
             text: "·"
             textFormat: Text.PlainText
-            color: Qt.darker(root.bar ? root.bar.barForeground : Color.foreground, 1.5)
+            color: Qt.darker(root.bar ? root.bar.barForeground : Commons.Color.foreground, 1.5)
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
             anchors.verticalCenter: parent.verticalCenter
@@ -535,7 +538,7 @@ BarWidget {
             visible: root.artist !== ""
             text: root.artist
             textFormat: Text.PlainText
-            color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.3)
+            color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.3)
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
             anchors.verticalCenter: parent.verticalCenter
@@ -617,8 +620,8 @@ BarWidget {
           width: Style.space(72)
           height: Style.space(72)
           radius: Style.spacing.labelGap
-          color: Util.alpha(root.bar ? root.bar.foreground : Color.foreground, 0.08)
-          borderSpec: Border.controlSpec("normal", root.bar ? root.bar.foreground : Color.foreground, Color.accent)
+          color: Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.08)
+          borderSpec: Border.controlSpec("normal", root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
 
           Image {
             anchors.fill: parent
@@ -637,7 +640,7 @@ BarWidget {
             visible: root.artUrl === ""
             text: root.hasMedia ? root.sourceIcon(root.activePlayer) : "󰝚"
             textFormat: Text.PlainText
-            color: Color.accent
+            color: Commons.Color.accent
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.displayLarge
           }
@@ -654,7 +657,7 @@ BarWidget {
             Text {
               text: root.sourceIcon(root.activePlayer)
               textFormat: Text.PlainText
-              color: Color.accent
+              color: Commons.Color.accent
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.caption
               anchors.verticalCenter: parent.verticalCenter
@@ -662,7 +665,7 @@ BarWidget {
             Text {
               text: root.sourceName(root.activePlayer).toUpperCase()
               textFormat: Text.PlainText
-              color: Color.accent
+              color: Commons.Color.accent
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.caption
               font.bold: true
@@ -673,7 +676,7 @@ BarWidget {
           Text {
             text: root.title || "Nothing playing"
             textFormat: Text.PlainText
-            color: root.bar ? root.bar.foreground : Color.foreground
+            color: root.bar ? root.bar.foreground : Commons.Color.foreground
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.subtitle
             font.bold: true
@@ -684,7 +687,7 @@ BarWidget {
           Text {
             text: root.artist
             textFormat: Text.PlainText
-            color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.3)
+            color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.3)
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight
@@ -695,7 +698,7 @@ BarWidget {
           Text {
             text: root.album
             textFormat: Text.PlainText
-            color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.6)
+            color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.6)
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
@@ -712,7 +715,7 @@ BarWidget {
 
         Button {
           iconText: "󰒮"
-          foreground: root.bar ? root.bar.foreground : Color.foreground
+          foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
           horizontalPadding: Style.spacing.controlPaddingX
           verticalPadding: Style.spacing.controlPaddingY
           enabled: Boolean(root.activePlayer && root.activePlayer.canGoPrevious)
@@ -722,7 +725,7 @@ BarWidget {
 
         Button {
           iconText: root.isPlaying ? "󰏤" : "󰐊"
-          foreground: Color.accent
+          foreground: Commons.Color.accent
           horizontalPadding: Style.spacing.panelGap
           verticalPadding: Style.spacing.controlPaddingY
           iconSize: Style.font.iconLarge
@@ -733,7 +736,7 @@ BarWidget {
 
         Button {
           iconText: "󰒭"
-          foreground: root.bar ? root.bar.foreground : Color.foreground
+          foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
           horizontalPadding: Style.spacing.controlPaddingX
           verticalPadding: Style.spacing.controlPaddingY
           enabled: Boolean(root.activePlayer && root.activePlayer.canGoNext)
@@ -752,7 +755,7 @@ BarWidget {
           id: volumeIcon
           text: root.muted ? "󰝟" : (root.volume > 0.5 ? "󰕾" : (root.volume > 0 ? "󰖀" : "󰕿"))
           textFormat: Text.PlainText
-          color: volumeIconMouse.containsMouse ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+          color: volumeIconMouse.containsMouse ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.body
           anchors.verticalCenter: parent.verticalCenter
@@ -830,10 +833,10 @@ BarWidget {
                 height: Style.space(24)
                 radius: Style.spacing.labelGap
                 color: isSelected
-                  ? Style.selectedFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent)
-                  : (flowBtn.hovered ? Style.hoverFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Color.foreground, 0.04))
+                  ? Style.selectedFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
+                  : (flowBtn.hovered ? Style.hoverFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.04))
                 borderSpec: isSelected
-                  ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Color.foreground, Color.accent)
+                  ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
                   : Border.none()
 
                 Row {
@@ -843,7 +846,7 @@ BarWidget {
                   Text {
                     text: flowBtn.modelData.icon
                     textFormat: Text.PlainText
-                    color: flowBtn.isSelected ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+                    color: flowBtn.isSelected ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.caption
                     anchors.verticalCenter: parent.verticalCenter
@@ -851,7 +854,7 @@ BarWidget {
                   Text {
                     text: flowBtn.modelData.name
                     textFormat: Text.PlainText
-                    color: flowBtn.isSelected ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+                    color: flowBtn.isSelected ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.caption
                     font.bold: flowBtn.isSelected
@@ -884,10 +887,10 @@ BarWidget {
             height: Style.space(24)
             radius: Style.spacing.labelGap
             color: root.showText
-              ? Style.selectedFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent)
-              : (textToggleMouse.containsMouse ? Style.hoverFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Color.foreground, 0.04))
+              ? Style.selectedFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
+              : (textToggleMouse.containsMouse ? Style.hoverFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.04))
             borderSpec: root.showText
-              ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Color.foreground, Color.accent)
+              ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
               : Border.none()
 
             Row {
@@ -897,7 +900,7 @@ BarWidget {
               Text {
                 text: root.showText ? "󰈈" : "󰈉"
                 textFormat: Text.PlainText
-                color: root.showText ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+                color: root.showText ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.caption
                 anchors.verticalCenter: parent.verticalCenter
@@ -905,7 +908,7 @@ BarWidget {
               Text {
                 text: root.showText ? "Words ON" : "Pure Flow"
                 textFormat: Text.PlainText
-                color: root.showText ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+                color: root.showText ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.caption
                 font.bold: root.showText
@@ -925,7 +928,7 @@ BarWidget {
       }
 
       PanelSeparator {
-        foreground: root.bar ? root.bar.foreground : Color.foreground
+        foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
       }
 
       // Source / Player Switcher Section
@@ -938,7 +941,7 @@ BarWidget {
           Text {
             text: "󱘖"
             textFormat: Text.PlainText
-            color: Color.accent
+            color: Commons.Color.accent
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
             anchors.verticalCenter: parent.verticalCenter
@@ -947,7 +950,7 @@ BarWidget {
           Text {
             text: "SELECT PLAYER / SOURCE"
             textFormat: Text.PlainText
-            color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.4)
+            color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.4)
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -960,7 +963,7 @@ BarWidget {
           visible: root.sourcePlayers.length === 0
           text: "No active media players found."
           textFormat: Text.PlainText
-          color: Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.6)
+          color: Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.6)
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.bodySmall
           anchors.horizontalCenter: parent.horizontalCenter
@@ -1001,11 +1004,11 @@ BarWidget {
             height: Style.space(42)
             radius: Style.spacing.labelGap
             color: selected
-              ? Style.selectedFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent)
-              : (sourceRow.hovered ? Style.hoverFillFor(root.bar ? root.bar.foreground : Color.foreground, Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Color.foreground, 0.04))
+              ? Style.selectedFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
+              : (sourceRow.hovered ? Style.hoverFillFor(root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent) : Util.alpha(root.bar ? root.bar.foreground : Commons.Color.foreground, 0.04))
             borderSpec: selected
-              ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Color.foreground, Color.accent)
-              : (sourceRow.hovered ? Border.controlSpec("hover-cursor", root.bar ? root.bar.foreground : Color.foreground, Color.accent) : Border.none())
+              ? Border.controlSpec("normal", root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent)
+              : (sourceRow.hovered ? Border.controlSpec("hover-cursor", root.bar ? root.bar.foreground : Commons.Color.foreground, Commons.Color.accent) : Border.none())
 
             Row {
               anchors.left: parent.left
@@ -1018,7 +1021,7 @@ BarWidget {
               Text {
                 text: sourceRow.icon
                 textFormat: Text.PlainText
-                color: sourceRow.selected ? Color.accent : (root.bar ? root.bar.foreground : Color.foreground)
+                color: sourceRow.selected ? Commons.Color.accent : (root.bar ? root.bar.foreground : Commons.Color.foreground)
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.subtitle
                 anchors.verticalCenter: parent.verticalCenter
@@ -1032,7 +1035,7 @@ BarWidget {
                 Text {
                   text: sourceRow.name
                   textFormat: Text.PlainText
-                  color: root.bar ? root.bar.foreground : Color.foreground
+                  color: root.bar ? root.bar.foreground : Commons.Color.foreground
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.bodySmall
                   font.bold: sourceRow.selected
@@ -1043,7 +1046,7 @@ BarWidget {
                 Text {
                   text: sourceRow.track + (sourceRow.artistName && sourceRow.artistName !== sourceRow.name ? " — " + sourceRow.artistName : "")
                   textFormat: Text.PlainText
-                  color: sourceRow.selected ? (root.bar ? root.bar.foreground : Color.foreground) : Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.5)
+                  color: sourceRow.selected ? (root.bar ? root.bar.foreground : Commons.Color.foreground) : Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.5)
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.caption
                   elide: Text.ElideRight
@@ -1054,7 +1057,7 @@ BarWidget {
               Text {
                 text: (sourceRow.player && sourceRow.player.isPlaying) ? "󰏤" : "󰐊"
                 textFormat: Text.PlainText
-                color: sourceRow.selected ? Color.accent : Qt.darker(root.bar ? root.bar.foreground : Color.foreground, 1.6)
+                color: sourceRow.selected ? Commons.Color.accent : Qt.darker(root.bar ? root.bar.foreground : Commons.Color.foreground, 1.6)
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 anchors.verticalCenter: parent.verticalCenter
